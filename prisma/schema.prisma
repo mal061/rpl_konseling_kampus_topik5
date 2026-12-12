@@ -1,0 +1,146 @@
+// Skema basis data Sistem Layanan Konseling Kampus.
+// Sumber rancangan: docs/model-data.md (Bagian 4 dan 5).
+//
+// Catatan:
+// - Nilai enum disimpan sebagai String (TEXT). Nilai yang sah didefinisikan di
+//   src/lib/domain.ts dan divalidasi dengan Zod (model-data.md Bagian 1, prinsip 3).
+// - Tanggal sesi: String "YYYY-MM-DD" (WIB). Jam: Int menit sejak 00.00 (WIB).
+// - Tidak ada penghapusan data: semua relasi memakai onDelete: Restrict.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Akun kampus untuk peran Mahasiswa dan Konselor (model-data.md 4.1).
+model Pengguna {
+  id                  String   @id @default(cuid())
+  /// Nama pengguna akun kampus, huruf kecil (contoh: "m1", "k1").
+  namaPengguna        String   @unique
+  /// Hash bcryptjs dari kata sandi login.
+  kataSandiHash       String
+  /// Peran: MAHASISWA | KONSELOR.
+  peran               String
+  namaLengkap         String
+  /// Wajib untuk MAHASISWA, NULL untuk KONSELOR.
+  programStudi        String?
+  /// Hash bcryptjs kata sandi khusus case notes. Wajib untuk KONSELOR, NULL untuk MAHASISWA.
+  kataSandiKhususHash String?
+  dibuatPada          DateTime @default(now())
+
+  slot            Slot[]       @relation("SlotKonselor")
+  janjiTemu       JanjiTemu[]  @relation("JanjiTemuMahasiswa")
+  notifikasi      Notifikasi[] @relation("NotifikasiPenerima")
+  caseNoteDitulis CaseNote[]   @relation("CaseNoteKonselor")
+  caseNoteKlien   CaseNote[]   @relation("CaseNoteMahasiswa")
+}
+
+/// Slot ketersediaan milik seorang Konselor (model-data.md 4.2).
+model Slot {
+  id             String   @id @default(cuid())
+  konselorId     String
+  /// "YYYY-MM-DD" (WIB).
+  tanggal        String
+  /// Menit sejak 00.00, 0–1439.
+  jamMulai       Int
+  /// Menit sejak 00.00, 1–1439, harus > jamMulai.
+  jamSelesai     Int
+  /// TERSEDIA | TERPESAN | DITUTUP.
+  status         String   @default("TERSEDIA")
+  dibuatPada     DateTime @default(now())
+  diperbaruiPada DateTime @updatedAt
+
+  konselor            Pengguna    @relation("SlotKonselor", fields: [konselorId], references: [id], onDelete: Restrict)
+  janjiTemu           JanjiTemu[] @relation("JanjiTemuSlot")
+  janjiTemuTerisi     JanjiTemu?  @relation("JanjiTemuSlotTerisi")
+  janjiTemuSebelumnya JanjiTemu[] @relation("JanjiTemuSlotSebelumnya")
+
+  @@unique([konselorId, tanggal, jamMulai])
+  @@index([konselorId, tanggal])
+  @@index([status, tanggal])
+}
+
+/// Janji temu beserta formulir pendaftaran; pengajuan = status MENUNGGU_KONFIRMASI
+/// (model-data.md 4.3).
+model JanjiTemu {
+  id                       String   @id @default(cuid())
+  mahasiswaId              String
+  /// Slot saat ini; berubah saat dijadwalkan ulang.
+  slotId                   String
+  /// Sama dengan slotId selama status menempati slot; NULL bila DITOLAK/DIBATALKAN.
+  /// Unik: satu slot hanya ditempati satu janji temu.
+  slotTerisiId             String?  @unique
+  /// Slot sebelum penjadwalan ulang terakhir.
+  slotSebelumnyaId         String?
+  nama                     String
+  programStudi             String
+  ringkasanMasalah         String
+  /// Opsional.
+  riwayatKonseling         String?
+  /// REGULER | MENDESAK.
+  tingkatUrgensi           String
+  persetujuanLayanan       Boolean
+  persetujuanPada          DateTime
+  /// MENUNGGU_KONFIRMASI | DITERIMA | DITOLAK | DIBATALKAN | DIJADWALKAN_ULANG.
+  status                   String   @default("MENUNGGU_KONFIRMASI")
+  pengingatH1Terkirim      Boolean  @default(false)
+  pengingat30MenitTerkirim Boolean  @default(false)
+  dibuatPada               DateTime @default(now())
+  diperbaruiPada           DateTime @updatedAt
+
+  mahasiswa      Pengguna     @relation("JanjiTemuMahasiswa", fields: [mahasiswaId], references: [id], onDelete: Restrict)
+  slot           Slot         @relation("JanjiTemuSlot", fields: [slotId], references: [id], onDelete: Restrict)
+  slotTerisi     Slot?        @relation("JanjiTemuSlotTerisi", fields: [slotTerisiId], references: [id], onDelete: Restrict)
+  slotSebelumnya Slot?        @relation("JanjiTemuSlotSebelumnya", fields: [slotSebelumnyaId], references: [id], onDelete: Restrict)
+  notifikasi     Notifikasi[]
+  caseNote       CaseNote[]
+
+  @@index([mahasiswaId])
+  @@index([slotId])
+  @@index([status])
+}
+
+/// Notifikasi in-app (model-data.md 4.4).
+model Notifikasi {
+  id           String   @id @default(cuid())
+  penerimaId   String
+  janjiTemuId  String
+  /// PERUBAHAN_STATUS | PENGINGAT_H1 | PENGINGAT_30_MENIT.
+  jenis        String
+  /// Wajib bila jenis = PERUBAHAN_STATUS; NULL untuk pengingat.
+  statusBaru   String?
+  judul        String
+  isi          String
+  /// Salinan tanggal sesi "YYYY-MM-DD" saat notifikasi dibuat.
+  tanggalSesi  String
+  /// Salinan jam mulai sesi (menit) saat notifikasi dibuat.
+  jamMulaiSesi Int
+  tampilPada   DateTime @default(now())
+
+  penerima  Pengguna  @relation("NotifikasiPenerima", fields: [penerimaId], references: [id], onDelete: Restrict)
+  janjiTemu JanjiTemu @relation(fields: [janjiTemuId], references: [id], onDelete: Restrict)
+
+  @@index([penerimaId, tampilPada])
+}
+
+/// Case notes satu sesi; tidak bisa diubah atau dihapus (model-data.md 4.5).
+model CaseNote {
+  id          String   @id @default(cuid())
+  janjiTemuId String
+  konselorId  String
+  mahasiswaId String
+  /// Salinan tanggal slot saat catatan disimpan, "YYYY-MM-DD".
+  tanggalSesi String
+  isi         String
+  dibuatPada  DateTime @default(now())
+
+  janjiTemu JanjiTemu @relation(fields: [janjiTemuId], references: [id], onDelete: Restrict)
+  konselor  Pengguna  @relation("CaseNoteKonselor", fields: [konselorId], references: [id], onDelete: Restrict)
+  mahasiswa Pengguna  @relation("CaseNoteMahasiswa", fields: [mahasiswaId], references: [id], onDelete: Restrict)
+
+  @@index([konselorId, mahasiswaId, tanggalSesi, dibuatPada])
+}
