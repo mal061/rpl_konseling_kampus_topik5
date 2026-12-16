@@ -214,3 +214,25 @@ Ringkasan respons:
   - `.waktu-simulasi.json` dan `.env` juga dikecualikan, sedangkan `.env.example` ikut disimpan.
 - File di docs/ selain log ini tidak diubah.
 Hasil    : Berhasil
+
+### Prompt 7 · 16 Desember 2026 · Malik · Claude Code
+Tujuan   : Memeriksa seluruh kode aplikasi terhadap docs/SRS.md (UC-01 s.d. UC-10, FR-01 s.d. FR-34, Acceptance Criteria, NFR-01 s.d. NFR-07) dan menyusun rekapitulasi status implementasi tanpa mengubah kode aplikasi atau database
+Prompt   :
+Periksa seluruh kode aplikasi saat ini dan bandingkan dengan semua kebutuhan di docs/SRS.md (UC-01 s.d. UC-10, FR-01 s.d. FR-34, Acceptance Criteria, dan NFR-01 s.d. NFR-07). JANGAN mengubah kode aplikasi atau database. Lakukan hal berikut: 1. Buat file docs/rekap-ai.md berisi tabel rekapitulasi status implementasi seluruh FR dan NFR dengan kolom: | Kode Kebutuhan | Deskripsi Singkat | Status | Lokasi File & Bukti Uji | Asumsi / Catatan | (Isi kolom Status dengan: Terpenuhi / Sebagian / Belum). 2. Tambahkan satu baris catatan baru pada tabel di bagian paling bawah docs/asumsi-ai.md yang menjelaskan bahwa panel Simulasi Waktu Sistem pada footer merupakan alat bantu pengujian lokal (test harness) untuk verifikasi NFR-04 dan NFR-05, bukan fitur bisnis di SRS, dan akan dinonaktifkan pada tahap M5. 3. Setelah selesai, tambahkan entri "### Prompt 7 · 16 Desember 2026 · Malik · Claude Code" beserta Tujuan, Prompt, Ringkasan respons, dan Hasil ke bagian paling bawah file docs/log-prompt.md.
+Ringkasan respons:
+- **Pemeriksaan kode:**
+  - AI membaca lapisan layanan (src/lib/layanan/slot.ts, janji-temu.ts, notifikasi.ts, case-notes.ts), autentikasi dan sesi (src/lib/auth.ts, src/lib/sesi.ts, src/app/actions/sesi.ts), utilitas waktu (src/lib/waktu.ts, src/lib/waktu-simulasi.ts), seluruh halaman Mahasiswa dan Konselor, serta skrip uji scripts/uji-ac.ts dan scripts/uji-http.ts.
+  - Setiap FR dan NFR dicocokkan dengan fungsi, nomor baris, pesan persis dari SRS, dan kasus uji yang membuktikannya.
+- **Pengujian ulang:**
+  - `npm run uji` dijalankan ulang: 51/51 kasus lulus. Skrip memakai basis data SQLite sementara di folder temp, sehingga prisma/dev.db tidak berubah. `git status` tetap bersih sebelum dan sesudah pengujian.
+  - Setelah pengguna meminta server dev dijalankan ulang, `npm run uji:http` dijalankan: 22/22 kasus lulus. Server dev (`npm run dev`, jam simulasi `SIMULATED_NOW` 8 Des 2026 15.00 diberikan lewat variabel lingkungan) dan pengujian memakai salinan prisma/dev.db yang di-seed ulang di folder sementara, sehingga prisma/dev.db dan .env tidak berubah.
+- **docs/rekap-ai.md (file baru):**
+  - Tabel rekap 34 FR dan 7 NFR dengan kolom yang diminta, ringkasan per use case UC-01 s.d. UC-10, dan daftar tindak lanjut M5.
+  - Hasil: 40 Terpenuhi, 1 Sebagian, 0 Belum. Seluruh FR-01 s.d. FR-34 Terpenuhi.
+  - NFR-06 berstatus Sebagian karena uji kegunaan AC-N06.1 dengan pengguna baru belum dilakukan.
+  - Catatan bukti yang belum lengkap: AC-02.1 dan AC-13.2 belum punya kasus uji otomatis. AC-N03.1 (rekam lalu lintas jaringan) dan AC-N07.1 (seluruh skenario di peramban) belum diuji manual.
+  - Temuan: aksi `setelWaktuSimulasi` (src/app/actions/waktu.ts) tidak memeriksa login/peran. Selama Mode Pengujian aktif, siapa pun bisa memundurkan jam sistem dan melewati batas H-2 (NFR-05).
+- **docs/asumsi-ai.md:**
+  - Ditambahkan asumsi No. 71 di tabel J. Isinya: panel Simulasi Waktu Sistem pada footer adalah alat bantu pengujian lokal (*test harness*) untuk verifikasi NFR-04 dan NFR-05, bukan fitur bisnis di SRS, dan akan dinonaktifkan pada tahap M5.
+- Kode aplikasi (src/, prisma/, scripts/) dan database tidak diubah.
+Hasil    : Berhasil
